@@ -1,5 +1,3 @@
-"""Geometry, failure handling and actual same-frame stereo correspondence."""
-
 import unittest
 from unittest.mock import patch
 
@@ -7,7 +5,6 @@ import cv2
 import numpy as np
 
 from swarm.compVision.visualDepthEst import DepthEstimator
-
 
 class DepthEstimatorTests(unittest.TestCase):
     def test_signed_horizontal_disparity_and_valid_depth_only_summary(self):
@@ -104,7 +101,7 @@ class DepthEstimatorTests(unittest.TestCase):
         left = rng.integers(0, 256, (480, 640), dtype=np.uint8)
         left = cv2.GaussianBlur(left, (5, 5), 0.8)
         right = cv2.warpAffine(left, np.float32([[1, 0, -5], [0, 1, 0]]), (640, 480))
-        # Keep pyramid patches clear of the boundary changed by image translation.
+
         points = np.array([[x, y] for y in (160, 240, 320) for x in (200, 280, 360, 440)], np.float32)
         original = points.copy()
         result = DepthEstimator().estimate(

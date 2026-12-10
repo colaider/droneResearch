@@ -1,9 +1,3 @@
-"""
-Direct, open-loop proof that motor lag and ground effect (swarm/droneClasses/droneRealism.py)
-are actually changing the physics -- bypasses the position controller entirely so nothing is
-compensating for (and hiding) the effect being measured.
-"""
-
 import os
 
 import numpy as np
@@ -42,7 +36,7 @@ def ground_effect_test():
 
         prop_links = [drone.get_link(f"prop{i}_link") for i in range(4)]
         z0 = float(drone.get_pos()[2])
-        for _ in range(100):  # 1 simulated second at constant, exact hover_rpm, no feedback
+        for _ in range(100):
             drone.set_propellers_rpm([HOVER_RPM] * 4)
             height = float(drone.get_pos()[2])
             for link in prop_links:

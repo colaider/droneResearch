@@ -1,5 +1,3 @@
-"""Coordinate frame preparation, temporal tracking, and stereo depth estimation."""
-
 from collections import deque
 
 import numpy as np
@@ -16,25 +14,11 @@ from swarm.compVision.visualDepthEst import (
 from swarm.compVision.visualVelEst import VisualVelocityEstimator, VelocityKalmanFilter
 from swarm.visualization.display import compose_tracking_display
 
-
-# Preserve the original public frame name.
 EnumFrame = Frame
 
 
 class VisulaEst(VisualVelocityEstimator):
-    """Visual-odometry estimator configured by a camera rig and frame options.
-
-    After ``processing()``, read the latest ``camera_velocity``, ``depth_points``,
-    ``depth_colors`` and ``depth_sigma`` from this object.
-    """
-
-    def __init__(self, camera_config: StereoCameraConfig, *, image_filters: tuple[str, ...],
-                 convert_to_grayscale: bool, filters_enabled: bool,
-                 filter_kernel_size: int,
-                 max_stereo_skew_s: float, vision_backend=None):
-        if not np.isfinite(max_stereo_skew_s) or max_stereo_skew_s < 0:
-            raise ValueError('max_stereo_skew_s must be finite and nonnegative')
-
+    def __init__(self, camera_config: StereoCameraConfig, *, image_filters: tuple[str, ...], convert_to_grayscale: bool, filters_enabled: bool, filter_kernel_size: int, max_stereo_skew_s: float, vision_backend=None):
         self.camera_config = camera_config
         self.max_stereo_skew_s = float(max_stereo_skew_s)
         self.fov = float(camera_config.fov)
@@ -111,50 +95,34 @@ class VisulaEst(VisualVelocityEstimator):
         self.frame_processor.clahe = value
 
     def preprocess_frame(self, frame):
-        """Filter an already-normalized BGR image."""
         return self.frame_processor.preprocess(frame)
 
     def update_frame(self, frame, idx=None):
         prepared = self.frame_processor.process(frame, idx)
         height, width = prepared.frames[0].shape[:2]
-        if (width, height) != self.resolution:
-            raise ValueError(
-                "Frame resolution differs from calibration; create a new estimator "
-                "for this output size"
-            )
         self.vision_backend.begin_frame(prepared)
         self.frame_size = prepared.frames[0].shape
+
         if self.buffer:
             previous = self.buffer[-1]
-            if (previous.left_timestamp is not None
-                    and prepared.left_timestamp is not None):
-                if (previous.left_timestamp_ns is not None
-                        and prepared.left_timestamp_ns is not None):
+
+            if (previous.left_timestamp is not None and prepared.left_timestamp is not None):
+                if (previous.left_timestamp_ns is not None and prepared.left_timestamp_ns is not None):
                     dt = (prepared.left_timestamp_ns - previous.left_timestamp_ns) / 1e9
+
                 else:
                     dt = prepared.left_timestamp - previous.left_timestamp
+
                 if np.isfinite(dt) and dt > 0:
                     self.dt = float(dt)
+
         self.buffer.append(prepared)
         self.current_frame = prepared.display_copy()
 
-    def processing(self, frame, idx=None, *, drone_pos=None, drone_vel=None,
-                   drone_ang_vel=None, imu_att=None):
-        """Process StereoFrame, or legacy [left,right] plus idx.
-
-        Sensor values may be supplied together to update the estimator. The
-        latest supplied sensor values are used directly without averaging.
-        Returns the display Frame. Read camera_velocity ([vx, vy, vz, yaw_rate]),
-        depth_points ([u, v, optical_depth]), depth_colors, and depth_sigma on
-        this estimator. Capture timestamps on consecutive typed frames determine dt;
-        the configured dt is retained when timestamps are missing or invalid.
-        """
+    def processing(self, frame, idx=None, *, drone_pos=None, drone_vel=None, drone_ang_vel=None, imu_att=None):
         sensor_values = (drone_pos, drone_vel, drone_ang_vel, imu_att)
+
         if any(value is not None for value in sensor_values):
-            if any(value is None for value in sensor_values):
-                raise ValueError(
-                    "Provide drone_pos, drone_vel, drone_ang_vel, and imu_att together"
-                )
             self.drone_pos = np.asarray(drone_pos, dtype=float)
             self.drone_vel = np.asarray(drone_vel, dtype=float)
             self.drone_ang_vel = np.asarray(drone_ang_vel, dtype=float)
@@ -173,7 +141,6 @@ class VisulaEst(VisualVelocityEstimator):
         return self.current_frame
 
     def estimate_depth(self):
-        """Estimate current-frame left/right depth after the temporal velocity fit."""
         self.depth_frame_idx = self.current_frame.idx
         result = estimate_frame_depth(
             self.current_frame,

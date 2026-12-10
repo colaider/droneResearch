@@ -1,4 +1,3 @@
-"""Configuration switches reach the estimator and preserve native mono inputs."""
 import unittest
 from unittest.mock import patch
 
@@ -9,7 +8,6 @@ from swarm.compVision.estimatorTypes import StereoFrame
 from swarm.compVision.frame import FrameProcessor
 from swarm.compVision.tests.estimator_factory import make_estimator
 from swarm.config.cameraConfig import StereoCameraConfig
-
 
 class FrameConfigTests(unittest.TestCase):
     def setUp(self):

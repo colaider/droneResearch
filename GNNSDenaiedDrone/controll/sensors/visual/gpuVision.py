@@ -1,14 +1,8 @@
-"""Shared OpenCL inputs for LK, GFTT and Canny/dilation.
-
-OpenCV may fall back to CPU. Use from one processing thread; cached source
-images are immutable. CPU is the default; set RB3_VISION_BACKEND=opencl to enable OpenCL.
-"""
 from collections import deque
 import os
 
 import cv2
 import numpy as np
-
 
 def _numpy(value):
     return getattr(value, 'get', lambda: value)()
@@ -46,14 +40,11 @@ class VisionBackend:
             del self._images[key]
         self._images.sources = sources
 
-    def calcOpticalFlowPyrLK(self, previous, current, points, next_points=None,
-                            **parameters):
+    def calcOpticalFlowPyrLK(self, previous, current, points, next_points=None, **parameters):
         points = np.ascontiguousarray(points, dtype=np.float32).reshape(-1, 1, 2)
         flags = parameters.pop('flags', 0)
         criteria = parameters.pop('criteria', (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 30, .01))
-        # OpenCV 4.12/4.x initializes its OpenCL useInitialFlow member from the
-        # MIN_EIGENVALS bit. Set both at construction, then restore the actual
-        # flags before calc so seeded LK works without requesting eigenvalue errors.
+
         initial_flags = flags | (bool(flags & cv2.OPTFLOW_USE_INITIAL_FLOW)
                                  * cv2.OPTFLOW_LK_GET_MIN_EIGENVALS)
         tracker = cv2.SparsePyrLKOpticalFlow_create(crit=criteria, flags=initial_flags, **parameters)

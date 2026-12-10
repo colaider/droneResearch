@@ -1,5 +1,3 @@
-"""Tests for vertical velocity derived from consecutive stereo-depth frames."""
-
 from collections import deque
 import unittest
 from unittest.mock import patch
@@ -9,7 +7,6 @@ import numpy as np
 from swarm.compVision.frame import Frame
 from swarm.compVision.visualDepthEst import FrameDepth, estimate_vertical_velocity
 from swarm.compVision.tests.estimator_factory import make_estimator
-
 
 def frame_depth(depths):
     points = np.column_stack((

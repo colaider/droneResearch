@@ -12,17 +12,7 @@ OBJECTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 
 
 class OutdoorScene(CustomScene):
-    """
-    CustomScene extended with an outdoor obstacle course (trees, buildings) for
-    avoidance testing. Adds new capability only; does not modify CustomScene.
-    """
-
     def add_ground_plane(self, size: float = 50.0):
-        """
-        Overrides CustomScene.add_ground_plane (called from CustomScene.__init__, so this
-        version runs instead via normal Python method resolution). The base version's grass
-        texture path uses Windows backslashes, which never resolve on Linux.
-        """
         plane = self.scene.add_entity(
             morph=gs.morphs.Plane(
                 plane_size=(size, size),
@@ -39,12 +29,6 @@ class OutdoorScene(CustomScene):
         return plane
 
     def add_drone(self, name: str, urdf_path: str, position: Tuple[float, float, float] = (0, 0, 1), orientation=(0, 0, 0)) -> DroneStruct:
-        """
-        Overrides CustomScene.add_drone to use physically-derived MPU-6000 IMU noise
-        (see swarm/droneClasses/mpu6000Imu.py) instead of the base version's generic
-        "mid-tier consumer IMU" placeholder. Camera sensor setup is otherwise identical
-        to CustomScene.add_drone, duplicated here rather than modifying that file.
-        """
         drone = self.scene.add_entity(gs.morphs.Drone(file=urdf_path, pos=position, euler=orientation))
 
         imu = self.scene.add_sensor(
@@ -63,7 +47,7 @@ class OutdoorScene(CustomScene):
             gs.sensors.RasterizerCameraOptions(
                 entity_idx=drone.idx,
                 res=res,
-                pos=(0.0, -0.01, 0.0),        # relative to the link frame once attached
+                pos=(0.0, -0.01, 0.0),
                 up=(0, 0, 0),
                 fov=fov,
             )
@@ -73,7 +57,7 @@ class OutdoorScene(CustomScene):
                 entity_idx=drone.idx,
                 link_idx_local=0,
                 res=res,
-                pos=(0, 0.01, 0.0),        # relative to the link frame once attached
+                pos=(0, 0.01, 0.0),
                 up=(0, 0, 0),
                 fov=fov,
             )
@@ -85,7 +69,6 @@ class OutdoorScene(CustomScene):
         return DroneStruct(drone, imu, left_cam, right_cam, res, fov)
 
     def add_box(self, name: str, position: Tuple[float, float, float], size: Tuple[float, float, float] = (2.0, 2.0, 4.0), color: Tuple[float, float, float] = (0.55, 0.55, 0.6)):
-        """Add a fixed box obstacle (used as a building)."""
         box = self.scene.add_entity(
             morph=gs.morphs.Box(pos=position, size=size, fixed=True),
             surface=gs.surfaces.Rough(diffuse_texture=gs.textures.ColorTexture(color=color)),
@@ -95,7 +78,6 @@ class OutdoorScene(CustomScene):
         return box
 
     def add_tree(self, name: str, position: Tuple[float, float, float], trunk_height: float = 3.0, trunk_radius: float = 0.15, canopy_radius: float = 1.0):
-        """Add a fixed tree obstacle: a cylinder trunk topped by a spherical canopy."""
         x, y, z = position
         trunk = self.scene.add_entity(
             morph=gs.morphs.Cylinder(pos=(x, y, z + trunk_height / 2), height=trunk_height, radius=trunk_radius, fixed=True),
@@ -111,10 +93,6 @@ class OutdoorScene(CustomScene):
         return trunk, canopy
 
     def populate_outdoor_obstacles(self, num_trees: int = 12, num_buildings: int = 4, area: Tuple[float, float] = (20.0, 20.0), clear_radius: float = 3.0, min_separation: float = 2.5, seed: int = 0):
-        """
-        Scatter trees and buildings across a rectangular area, leaving a circular
-        clear zone (radius `clear_radius`) around the origin free for takeoff.
-        """
         rng = np.random.default_rng(seed)
         placed: List[Tuple[float, float]] = []
 
@@ -124,6 +102,7 @@ class OutdoorScene(CustomScene):
                 y = rng.uniform(-area[1] / 2, area[1] / 2)
                 if np.hypot(x, y) < clear_radius:
                     continue
+
                 if all(np.hypot(x - px, y - py) > min_separation for px, py in placed):
                     placed.append((x, y))
                     return x, y

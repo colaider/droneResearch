@@ -1,16 +1,7 @@
 import numpy as np
 from swarm.droneClasses.droneStruct import DroneStruct
 
-
 class DroneCTRL:
-    """
-    Betaflight-style low-level controller.
-    `lowLevelControl` expects U = [roll_target, pitch_target, yaw_rate_target, throttle]
-      - roll_target, pitch_target : target tilt angles  [rad]
-      - yaw_rate_target           : target yaw rate     [rad/s]
-      - throttle                  : base thrust         [0..1]
-    """
-
     def __init__(self, drone_entity: DroneStruct, dt=0.01):
         self.drone = drone_entity
         self.dt = dt
@@ -18,21 +9,16 @@ class DroneCTRL:
         self.lin_pos = np.zeros(3)
         self.gyro_bias = None
 
-    # ---------------- motors / helpers ----------------
-
     def set_propeller_rpm(self, rpms):
         rpms = np.clip(rpms * self.max_rpm, 0, self.max_rpm)
         self.drone.set_propellers_rpm(rpms)
-
-    # ---------------- low level control ----------------
 
     def lowLevelControl(self, U: np.ndarray):
         roll_target, pitch_target, yaw_rate_target, throttle = U
 
         roll, pitch, _ = self.get_attitude()
-        ang_vel = self.get_ang_vel()        # [roll_rate, pitch_rate, yaw_rate]
+        ang_vel = self.get_ang_vel()
 
-        # ---- Attitude PID (angle inner loop) ----
         att_err = np.array([roll_target - roll, pitch_target - pitch])
 
         P_att = self.kp_att * att_err
@@ -43,7 +29,6 @@ class DroneCTRL:
         att_torque = P_att + I_att + D_att
         roll_cmd, pitch_cmd = att_torque[0], att_torque[1]
 
-        # ---- Yaw-rate PID ----
         yaw_err = yaw_rate_target - ang_vel[2]
         self.yaw_err_sum += yaw_err * self.dt
         yaw_cmd = (self.kp_yaw * yaw_err
@@ -51,9 +36,6 @@ class DroneCTRL:
                    - self.kd_yaw * (yaw_err - self.last_yaw_err) / self.dt)
         self.last_yaw_err = yaw_err
 
-        # ---- Motor mixer ----
-        # prop0 = front-right, prop1 = back-right, prop2 = back-left, prop3 = front-left
-        # +pitch_cmd = nose down (forward),  +roll_cmd = roll right,  +yaw_cmd = yaw CCW
         throttle_motors = np.array([
             throttle - pitch_cmd - roll_cmd - yaw_cmd,
             throttle + pitch_cmd - roll_cmd + yaw_cmd,
@@ -62,15 +44,11 @@ class DroneCTRL:
         ])
         self.set_propeller_rpm(throttle_motors)
 
-    # ---------------- gains / defaults ----------------
-
     def __setup_low_level_control_variables(self):
-        # roll / pitch angle PID
         self.kp_att = np.array([2.0, 2.0])
         self.kd_att = np.array([0.08, 0.08])
         self.ki_att = np.array([0.1,  0.1])
 
-        # yaw-rate PID
         self.kp_yaw = 0.5
         self.ki_yaw = 0.0
         self.kd_yaw = 0.0
@@ -85,10 +63,7 @@ class DroneCTRL:
         self.yaw_err_sum      = 0.0
         self.last_yaw_err     = 0.0
 
-    # ---------------- sensors / state estimation ----------------
-
     def step(self, step=0):
-        """Call this ONCE per scene.step(). Updates all cached estimates."""
         reading = self.drone.imu.read()
         acc  = reading.lin_acc.numpy()
         gyro = reading.ang_vel.numpy()
@@ -110,6 +85,7 @@ class DroneCTRL:
         self.v_roll, self.v_pitch, self.v_yaw = gyro[0], gyro[1], gyro[2]
 
         a = 0.99
+
         if abs(np.linalg.norm(acc) - 9.81) < 1.0:
             roll_acc  = np.arctan2(acc[1], acc[2])
             pitch_acc = np.arctan2(-acc[0], np.sqrt(acc[1] ** 2 + acc[2] ** 2))
@@ -138,8 +114,6 @@ class DroneCTRL:
         self.v_z_sum = alpha * self.v_z_sum + (1 - alpha) * gps_vz
 
         self.update_imu_pos()
-
-    # ---------------- getters ----------------
 
     def get_position(self) -> np.ndarray:
         return self.drone.get_pos()

@@ -1,17 +1,7 @@
-"""Small-feature selection and image-space neighbourhood helpers.
-
-replenish detects GFTT corners, selects those near Canny edges and balances
-new points across image quadrants. build_triangles builds pixel-space links;
-these triangles do not establish physical surfaces or depth.
-filter_by_neighbors is a separate track-quality filter using supplied motion.
-Temporal optical flow, stereo matching and metric reconstruction live elsewhere.
-"""
 import cv2
 import numpy as np
 from scipy.spatial import Delaunay, QhullError
 
-
-# BGR colour used for tracked points and mesh edges.
 TRACK_COLOR = (255, 0, 0)
 
 
@@ -34,14 +24,12 @@ def replenish(gray, pts, max_points=700, min_distance=50, *, backend=cv2):
     cand = cand.reshape(-1, 2)
     edges = backend.dilate(backend.Canny(gray, 50, 150), np.ones((5, 5), np.uint8))
 
-    # Keep only corners that are near an edge
     xs = np.clip(cand[:, 0].astype(int), 0, w - 1)
     ys = np.clip(cand[:, 1].astype(int), 0, h - 1)
     keep = edges[ys, xs] > 0
     cand = cand[keep]
     if len(cand) == 0: return pts
 
-    # Quadrant balancing (unchanged)
     def quad(p):
         return (p[:, 0] >= w / 2).astype(int) + 2 * (p[:, 1] >= h / 2).astype(int)
 
@@ -61,14 +49,12 @@ def replenish(gray, pts, max_points=700, min_distance=50, *, backend=cv2):
         take.extend(in_q[:min(int(quota[q]), room)])
 
     remaining_need = need - len(take)
+
     if remaining_need > 0:
         remaining = np.setdiff1d(np.arange(len(cand)), take)
         take.extend(remaining[:remaining_need])
 
     if not take: return pts
-
-    
-
     return np.vstack([pts, cand[take]]).astype(np.float32)
 
 
@@ -100,7 +86,6 @@ def build_triangles(points, max_edge=200.0, min_area=20.0):
 
 def filter_by_neighbors(good_old, good_new, links, thresh=2.0, min_links=1, neighbor_min_links=3):
     if len(links) == 0: return good_old[:0], good_new[:0]
-
     flow = good_new - good_old
     n = len(flow)
     diff_sum = np.zeros(n)
@@ -113,8 +98,6 @@ def filter_by_neighbors(good_old, good_new, links, thresh=2.0, min_links=1, neig
     mean_diff = diff_sum / np.maximum(count, 1)
     keep = (count > min_links) & (mean_diff < thresh)
 
-    # Structural support rule: survives if a well-connected neighbor exists
-    # For each point, find the MAX degree among its direct neighbors
     neighbor_max_degree = np.zeros(n, dtype=int)
     np.maximum.at(neighbor_max_degree, links[:, 0], count[links[:, 1]].astype(int))
     np.maximum.at(neighbor_max_degree, links[:, 1], count[links[:, 0]].astype(int))

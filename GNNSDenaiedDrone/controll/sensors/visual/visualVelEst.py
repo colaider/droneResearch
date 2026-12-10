@@ -1,5 +1,3 @@
-"""Temporal feature tracking and visual velocity estimation."""
-
 from collections import deque
 
 import cv2
@@ -10,15 +8,10 @@ from .estimatorTypes import Tracks
 from .gpuVision import VisionBackend
 from .smallFeatures import TRACK_COLOR, build_triangles, filter_by_neighbors, replenish
 
-# Camera axes (x image right, y image down, z optical axis) from the body frame the gyro is in
-# (x forward, y right, z down). Measured on the drone with axis_check: the left camera looks down
-# with image right = backwards and image down = left, i.e. turned 180 deg from cameraConfig.py.
 CAM_FROM_BODY = np.diag([-1.0, -1.0, 1.0])
 
 
 class VisualVelocityEstimator:
-    """Single-resolution LK tracking and image-flow velocity estimation."""
-
     def _init_velocity_estimator(self, *, vision_backend=None):
         self.vision_backend = VisionBackend(vision_backend)
         self.tracked_points = np.empty((0, 2), np.float32)
@@ -37,7 +30,6 @@ class VisualVelocityEstimator:
         self.camera_velocity_buffer = deque(maxlen=5)
 
     def aply_flow(self):
-        """Track the left image, then publish observations for velocity fitting."""
         self._reset_tracking_frame()
         if len(self.buffer) < 2:
             return
@@ -59,6 +51,7 @@ class VisualVelocityEstimator:
             previous.gray_frames[0], current.gray_frames[0]
         )
         annotated = [image.copy() for image in current.frames]
+
         if tracked is not None:
             _, _, new = tracked
             annotated[0], annotated[1] = draw_tracks(
@@ -66,6 +59,7 @@ class VisualVelocityEstimator:
                 np.full((len(new), 2), np.nan), self.tracks.links,
                 color=TRACK_COLOR,
             )
+
         for frame in annotated:
             cv2.putText(
                 frame, f'{len(self.tracks.new_points)} points', (8, 20),
@@ -75,7 +69,6 @@ class VisualVelocityEstimator:
         return tracked
 
     def _publish_velocity_tracks(self, flow, old, new):
-        """Publish finite observations; command-motion filtering stays disabled."""
         self.velocity_flows = flow
         self.velocity_points = new
         self.velocity_point_mask = (
@@ -85,16 +78,13 @@ class VisualVelocityEstimator:
         )
 
     def lucas_kanade_flow(self, gray_prev, gray_curr):
-        """Track left-image features and return (flow, old, new) in full pixels."""
         height, width = gray_prev.shape
         previous_idx = (
             self.buffer[-2].idx if len(self.buffer) >= 2
             else self.current_frame.idx - 1
         )
-        if (self._tracked_frame_idx is not None
-                and self._tracked_frame_idx != previous_idx):
+        if (self._tracked_frame_idx is not None and self._tracked_frame_idx != previous_idx):
             self.tracked_points = np.empty((0, 2), np.float32)
-
         lk = dict(
             winSize=(21, 21),
             maxLevel=1,
@@ -143,9 +133,11 @@ class VisualVelocityEstimator:
                 good_old, good_new, method=cv2.RANSAC,
                 ransacReprojThreshold=2.0, maxIters=2000, confidence=.99,
             )
+
             if inliers is not None:
                 keep = inliers.ravel().astype(bool)
                 good_old, good_new = good_old[keep], good_new[keep]
+
         for _ in range(2):
             if len(good_new) < 3:
                 break
@@ -174,14 +166,12 @@ class VisualVelocityEstimator:
     def _build_triangles(self, points, max_edge=200.0, min_area=20.0):
         return build_triangles(points, max_edge, min_area)
 
-    def filter_by_neighbors(self, good_old, good_new, links, thresh=2.0,
-                            min_links=1, neighbor_min_links=3):
+    def filter_by_neighbors(self, good_old, good_new, links, thresh=2.0, min_links=1, neighbor_min_links=3):
         return filter_by_neighbors(
             good_old, good_new, links, thresh, min_links, neighbor_min_links
         )
 
     def velocity_inputs(self):
-        """Return tracked flow/points having valid same-frame stereo depth."""
         points = self.velocity_points
         flow = self.velocity_flows
         depths = self.point_depth.depths
@@ -198,19 +188,17 @@ class VisualVelocityEstimator:
         return np.mean(self.camera_velocity_buffer, axis=0)
 
     def estimate_velocities(self, flow, points, vertical_velocity=np.nan):
-        """Estimate [vx, vy, vz, yaw_rate] and average final velocity samples."""
         vz = (
             float(vertical_velocity) if np.isfinite(vertical_velocity)
             else float(self.drone_vel[2])
         )
+
         if len(points) < 2:
             self.estimated_height = np.nan
             velocity = self._average_camera_velocity([0.0, 0.0, vz, 0.0])
             self.camera_velocity = velocity
             return velocity.copy()
 
-        # Body-frame gyro averaged over this frame interval. Read, never modified: Sensors uses
-        # the same avg_ang_vel / avg_att arrays after this to turn the velocity into the world.
         angular_velocity = np.asarray(getattr(self, 'avg_ang_vel', self.drone_ang_vel), dtype=float)
         w = CAM_FROM_BODY @ angular_velocity
 
@@ -221,10 +209,7 @@ class VisualVelocityEstimator:
         estimated_height = np.median(np.partition(z, -k)[-k:])
 
         visual_flow = flow * (z / (self.foc_l * self.dt))[:, None]
-        # A camera that only rotates still moves the image: subtract that motion (in m/s at each
-        # point's depth) so a tilt in place reads as zero velocity. x, y are the points'
-        # normalised image coordinates; the effect grows towards the edges. The rotation about the
-        # optical axis (yaw) is left to the fit below.
+
         x = (points[:, 0] - center[0]) / self.foc_l
         y = (points[:, 1] - center[1]) / self.foc_l
         rotation = z[:, None] * np.column_stack((
@@ -244,20 +229,20 @@ class VisualVelocityEstimator:
         measured, *_ = np.linalg.lstsq(
             matrix, np.concatenate((target[:, 0], target[:, 1])), rcond=None
         )
-        # The fit gives how the picture moves. With this mount that already is the body velocity
-        # (camera forward -> picture moves right = +x, camera right -> picture moves down = +y);
-        # the picture turns the opposite way to the drone, so only the yaw rate flips.
+
         measured[2] = -measured[2]
 
         kalman = self.vkfs.setdefault(0, VelocityKalmanFilter())
+
         if not kalman.started:
             kalman.state = measured.copy()
             kalman.started = True
+
         kalman.predict(kalman.state)
         kalman.update(measured)
 
         self.estimated_height = float(estimated_height)
-        #velocity = np.insert(kalman.get(), 2, vz)
+
         velocity = np.insert(measured, 2, vz)
         self.camera_velocity = self._average_camera_velocity(velocity)
         return self.camera_velocity.copy()
@@ -267,10 +252,7 @@ class VisualVelocityEstimator:
 
 
 class VelocityKalmanFilter:
-    """Three-state Kalman filter for planar velocity and yaw rate."""
-
-    def __init__(self, process_var=.6, measurement_var=5,
-                 yaw_process_var=5.0, yaw_measurement_var=1):
+    def __init__(self, process_var=.6, measurement_var=5, yaw_process_var=5.0, yaw_measurement_var=1):
         self.state = np.zeros(3)
         self.P = np.eye(3)
         self.Q = np.diag([process_var, process_var, yaw_process_var])

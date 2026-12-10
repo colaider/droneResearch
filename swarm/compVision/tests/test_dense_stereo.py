@@ -1,5 +1,3 @@
-"""Dense stereo depth, feature depth and map points on synthetic stereo pairs."""
-
 import unittest
 
 import cv2
@@ -13,11 +11,10 @@ from swarm.mapping.terrainMap import TerrainMap
 
 F, B = 500.0, 0.12
 Z_GROUND, Z_BOX = 10.0, 6.0
-BOX = (slice(150, 330), slice(260, 460))      # rows, cols of the raised box top
+BOX = (slice(150, 330), slice(260, 460))
 
 
 def stereo_pair(shape=(480, 640), seed=3, flat_box=False):
-    """Left/right images with right-minus-left disparity along -x (SGBM layout)."""
     rng = np.random.default_rng(seed)
     ground = cv2.GaussianBlur(rng.integers(0, 256, shape, dtype=np.uint8), (5, 5), 1.2)
     top = np.full_like(ground[BOX], 180) if flat_box else 120 + ground[BOX] // 4
@@ -29,8 +26,6 @@ def stereo_pair(shape=(480, 640), seed=3, flat_box=False):
     return left, right
 
 
-# Transform a canonical (-1, 0) pair into one with the given baseline direction,
-# and the inverse for mapping depth back to the canonical layout.
 ORIENTATIONS = {
     (-1, 0): (lambda a: a, lambda a: a),
     (1, 0): (lambda a: a[:, ::-1], lambda a: a[:, ::-1]),
@@ -98,7 +93,7 @@ class FeatureDepthTests(unittest.TestCase):
     def test_plane_fill_covers_textureless_top_from_its_outline(self):
         dm = self.depth_map()
         r, c = BOX
-        # SGBM leaves holes on smooth tops: only a 6 px rim has depth.
+
         dm.depth[r.start + 6:r.stop - 6, c.start + 6:c.stop - 6] = np.nan
         dm.valid = np.isfinite(dm.depth)
         quad = np.array([[c.start, r.start], [c.stop - 1, r.start],
@@ -111,7 +106,7 @@ class FeatureDepthTests(unittest.TestCase):
     def test_plane_fill_follows_a_tilted_roof(self):
         h, w = 240, 320
         u, v = np.meshgrid(np.arange(w), np.arange(h))
-        depth = (1.0 / (0.1 + 0.0002 * u)).astype(np.float32)   # plane: 1/Z affine in u
+        depth = (1.0 / (0.1 + 0.0002 * u)).astype(np.float32)
         dm = DepthMap(depth=depth, valid=np.ones_like(depth, bool), level=0)
         quad = np.array([[40, 40], [280, 40], [280, 200], [40, 200]], np.float32)
         filled = fill_quad_plane(dm, quad)
@@ -132,8 +127,7 @@ class FeatureDepthTests(unittest.TestCase):
         structure = points[points[:, 3] == 4.0]
         inside = ((structure[:, 0] > BOX[1].start + 8) & (structure[:, 0] < BOX[1].stop - 8) &
                   (structure[:, 1] > BOX[0].start + 8) & (structure[:, 1] < BOX[0].stop - 8))
-        # The textureless top gets no SGBM depth; the silhouette match fills it
-        # at the box disparity (5 px at level 1), to within +-0.5 layer px.
+
         self.assertLess(depth.valid[BOX[0].start // 2 + 6:BOX[0].stop // 2 - 6,
                                     BOX[1].start // 2 + 6:BOX[1].stop // 2 - 6].mean(), 0.1)
         self.assertGreater(inside.sum(), 20)
@@ -157,9 +151,9 @@ class FeatureDepthTests(unittest.TestCase):
         plain.add(pts, np.zeros(3), (1, 0, 0, 0))
         weighted.add(pts, np.zeros(3), (1, 0, 0, 0), weight_scale=[1000.0, 1.0])
         h_plain, h_weighted = np.nanmax(plain.height()), np.nanmax(weighted.height())
-        # Inverse-variance weights ~ 1/Z^4 already favour the near point (-6.46)...
+
         self.assertAlmostEqual(h_plain, -(10 * 6 ** 4 + 6 * 10 ** 4) / (6 ** 4 + 10 ** 4), delta=0.01)
-        # ...and weight_scale can override that.
+
         self.assertAlmostEqual(h_weighted, -10.0, delta=0.05)
 
 

@@ -1,11 +1,3 @@
-"""
-Statistically verify the MPU-6000 IMU noise model is actually active: spawn the drone,
-let it settle motionless on the ground (props off), then collect many IMU samples and
-compare the measured standard deviation against the theoretical values from
-swarm/droneClasses/mpu6000Imu.py. If the noise model were NOT active, every sample would
-be numerically identical (measured std == 0.0).
-"""
-
 import os
 
 import numpy as np

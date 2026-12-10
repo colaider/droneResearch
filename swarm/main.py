@@ -7,7 +7,6 @@ from swarm.droneClasses.stateMachine import StateMachine
 from swarm.utilities.rtPlotter import LivePlotter
 from swarm.utilities.mapViewer import MapViewer
 
-
 dt = 0.01
 
 
@@ -64,14 +63,13 @@ def main():
 
         if sm.stage >= 1:
             ctrl = sm.controller
-
             real_pos = ctrl.get_position()
             real_pos[1] = -1 * real_pos[1]
             fp = ctrl.drone.frame_processor
-
             plotter.push('Cam Pos',    ctrl.raw_cam_pos)
             plotter.push('Act Pos',    real_pos)
             plotter.update()
+
             if fp.current_frame.idx != last_camera_frame_idx:
                 camera_velocity_plotter.push(
                     'Camera Velocity', fp.camera_velocity
@@ -79,7 +77,6 @@ def main():
                 camera_velocity_plotter.update()
                 last_camera_frame_idx = fp.current_frame.idx
 
-            # Optical-axis depth varies across roofs/ground; it is not drone altitude.
             depth_plotter.push('Depth (m)',     fp.depth_median)
             depth_plotter.push('Valid matches', fp.depth_valid_frac)
             depth_plotter.update()

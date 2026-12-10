@@ -7,7 +7,6 @@ from swarm.compVision.estimatorTypes import StereoFrame
 from swarm.compVision.frame import prepare_camera_frame
 from swarm.visualization.display import compose_camera_display
 
-
 class DroneStruct:
     def __init__(self, drone, imu, left_cam, right_cam, cam_cfg):
         self.imu = imu
@@ -31,13 +30,8 @@ class DroneStruct:
             filter_kernel_size=3,
             max_stereo_skew_s=0.005,
         )
-        # This simulation path uses parallel cameras with a common projection.
+
         separation = np.asarray(cam_cfg.camera_pos('right')) - cam_cfg.camera_pos('left')
-        if (not np.isclose(cam_cfg.left_focal, cam_cfg.right_focal)
-                or not np.allclose(cam_cfg.camera_axes('left'), cam_cfg.camera_axes('right'))
-                or not np.isclose(np.linalg.norm(separation), cam_cfg.baseline)
-                or abs(separation @ cam_cfg.camera_axes()[:, 2]) > 1e-8):
-            raise ValueError('Stereo depth needs matching simulation projections and a transverse calibrated baseline')
         self.steps_cam = 0
 
     def __getattr__(self, attr):
@@ -50,26 +44,30 @@ class DroneStruct:
                 h, w = self._camera_display.shape[:2]
                 cv2.resizeWindow("Stereo cameras", w, h)
                 self._camera_window_ready = True
+
             cv2.imshow("Stereo cameras", self._camera_display)
+
         tracking_view = self.frame_processor.tracking_view
+
         if tracking_view is not None:
             if not self._tracking_window_ready:
                 cv2.namedWindow('Tracking', cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
                 h, w = tracking_view.shape[:2]
                 cv2.resizeWindow('Tracking', w, h)
                 self._tracking_window_ready = True
+
             cv2.imshow('Tracking', tracking_view)
+
         if self.frame_processor.depth_view is not None:
             if not self._depth_window_ready:
                 cv2.namedWindow('Stereo depth', cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
                 self._depth_window_ready = True
+
             cv2.imshow('Stereo depth', self.frame_processor.depth_view)
+
         cv2.waitKey(1)
-        
 
     def get_two_frames(self):
-        # Cameras are created in their mounted orientation (via `up`), so the frames come out
-        # already oriented -- no software rotation needed here.
         lr_cam = []
         for cam in (self.left_cam, self.right_cam):
             rgb = cam.read().rgb
@@ -78,21 +76,13 @@ class DroneStruct:
             lr_cam.append(prepare_camera_frame(tensor_to_array(rgb), color_order="RGB"))
         return lr_cam
 
-
     def get_stereo_frame(self, timestamp=None):
-        """Capture one typed BGR pair; both renders share a simulation instant.
-
-        get_two_frames remains available for existing publishers. Explicit
-        timestamp is for simulation adapters/tests and must be capture seconds.
-        """
         if timestamp is None:
             timestamp = float(tensor_to_array(self._drone.sim.get_time()).reshape(-1)[0])
         left, right = self.get_two_frames()
         return StereoFrame(left, right, timestamp, timestamp, self.steps_cam)
 
     def camera_step(self, timestamp=None):
-        # Capture pose in the same simulation step as the stereo exposure.
-        # Ground-truth pose is used ONLY to register/validate the map, never for stereo depth.
         self.map_pose_position = tensor_to_array(self._drone.get_pos()).reshape(-1, 3)[0].copy()
         map_quat = tensor_to_array(self._drone.get_quat()).reshape(-1, 4)[0].copy()
         stereo_frame = self.get_stereo_frame(timestamp)
@@ -101,7 +91,7 @@ class DroneStruct:
         self.point_map.add(fp.depth_points, self.map_pose_position, map_quat,
                            colors=fp.depth_colors, sigma_depth=fp.depth_sigma, frame_idx=fp.depth_frame_idx)
         self.postpocessed_frames = frames.frames
-        # Build only when a new camera sample arrives, not on every physics step.
+
         self._camera_display = self._compose_camera_display(self.postpocessed_frames, frames.gray_frames)
         self.steps_cam += 1
         return frames
@@ -112,5 +102,3 @@ class DroneStruct:
 
     def set_camera_dt(self, dt):
         self.frame_processor.set_dt(dt)
-
-    

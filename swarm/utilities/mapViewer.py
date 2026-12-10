@@ -6,17 +6,7 @@ import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 from pyqtgraph.Qt import QtWidgets
 
-
 def triangle_lines(points, max_edge=0.75, max_points=6000):
-    """Display-only local triangles in XYZ; not reconstructed surface faces.
-
-    Each point chooses the shortest non-degenerate triangle among its five
-    nearest neighbours. Shared edges are drawn once. Long edges are discarded
-    in 3D, so separated roofs/ground are not joined merely because XY overlaps.
-    Sampling bounds display cost; it never changes the stored map points.
-    """
-    if not np.isfinite(max_edge) or max_edge <= 0 or max_points < 3:
-        raise ValueError('Triangle edge limit must be positive and point budget at least 3')
     points = np.asarray(points, dtype=float).reshape(-1, 3)
     points = points[np.isfinite(points).all(axis=1)]
     if len(points) > max_points:
@@ -33,7 +23,7 @@ def triangle_lines(points, max_edge=0.75, max_points=6000):
     vb = points[b] - points[:, None]
     lengths = np.stack((np.linalg.norm(va, axis=2), np.linalg.norm(vb, axis=2),
                         np.linalg.norm(points[a]-points[b], axis=2)), axis=2)
-    # Normalized triangle quality: 1 for equilateral, 0 for collinear.
+
     quality = (2*np.sqrt(3)*np.linalg.norm(np.cross(va, vb), axis=2)
                / np.maximum(np.sum(lengths**2, axis=2), 1e-20))
     good = (lengths.max(axis=2) <= max_edge) & (quality >= 0.15)
@@ -49,26 +39,7 @@ def triangle_lines(points, max_edge=0.75, max_points=6000):
 
 
 class MapViewer:
-    """
-    3D measured point-map viewer; legacy TerrainMap surfaces are also supported.
-
-    Usage:
-        viewer = MapViewer(title='Terrain Map')
-        for step in range(10000):
-            terrain.add(...)
-            viewer.update(terrain, drone_pos)
-    """
-
-    def __init__(self, title='Terrain Map', size=(900, 700), update_every=10, distance=6.0,
-                 show_triangles=True, triangle_max_edge=0.75, triangle_max_points=6000):
-        """
-        update_every : refresh the map every N calls (higher = faster sim, choppier map)
-        distance     : initial camera distance from the scene, m
-        show_triangles : overlay local triangular connections on measured points
-        triangle_max_edge : maximum displayed connection length in metres
-        triangle_max_points : maximum points used for lines (all points stay visible)
-        """
-        # Validate display settings before creating the window.
+    def __init__(self, title='Terrain Map', size=(900, 700), update_every=10, distance=6.0, show_triangles=True, triangle_max_edge=0.75, triangle_max_points=6000):
         triangle_lines([], triangle_max_edge, triangle_max_points)
         self.show_triangles = show_triangles
         self.triangle_max_edge = triangle_max_edge
@@ -87,7 +58,7 @@ class MapViewer:
         grid.setSpacing(1, 1)
         self._win.addItem(grid)
 
-        self._surface = None  # create a mesh only when actual faces exist
+        self._surface = None
         self._points = gl.GLScatterPlotItem(pos=np.empty((0, 3)), size=3, pxMode=True)
         self._win.addItem(self._points)
         self._triangle_edges = gl.GLLinePlotItem(
@@ -120,10 +91,12 @@ class MapViewer:
             self._triangle_edges.setVisible(self.show_triangles)
             frame_idx = getattr(terrain, 'last_frame_idx', None)
             revision = (id(terrain), frame_idx, self.triangle_max_edge, self.triangle_max_points)
+
             if self.show_triangles and (frame_idx is None or revision != self._triangle_revision):
                 lines = triangle_lines(points, self.triangle_max_edge, self.triangle_max_points)
                 self._triangle_edges.setData(pos=lines)
                 self._triangle_revision = revision
+
         else:
             self._triangle_edges.setVisible(False)
             self._triangle_revision = None
@@ -131,10 +104,12 @@ class MapViewer:
             verts, faces = terrain.mesh()
             if self._surface is not None:
                 self._surface.setVisible(bool(len(faces)))
+
             if len(faces):
                 if self._surface is None:
                     self._surface = gl.GLMeshItem(smooth=False, drawEdges=False, shader='shaded', glOptions='opaque')
                     self._win.addItem(self._surface)
+
                 z = verts[faces].mean(axis=1)[:, 2]
                 lo, hi = np.percentile(z, [2, 98])
                 colors = self._cmap.map(np.clip((z - lo) / max(hi - lo, 1e-3), 0, 1), mode='float')
@@ -142,7 +117,6 @@ class MapViewer:
 
         if drone_pos is not None:
             self._drone.setData(pos=np.asarray(drone_pos, dtype=float).reshape(1, 3))
-
         QtWidgets.QApplication.processEvents()
 
     def close(self):

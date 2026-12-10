@@ -1,4 +1,3 @@
-"""Stereo point-depth calculations, independent of tracking and estimator state."""
 from .estimatorTypes import StereoDepth, FrameDepth
 
 import cv2
@@ -7,39 +6,28 @@ import numpy as np
 from .smallFeatures import TRACK_COLOR
 from visualization.display import compose_depth_display
 
-
 def estimate_vertical_velocity(previous, current, dt):
-    """Estimate positive-up velocity from consecutive downward-camera depth frames.
-
-    This approximation assumes a static, mostly level scene and a near-level
-    downward-facing camera. It returns NaN until both frames contain at least
-    three valid stereo points.
-    """
-    if not np.isfinite(dt) or dt <= 0:
-        raise ValueError("Frame interval must be finite and positive")
     if previous is None or current is None:
         return np.nan
-
     previous_depths = previous.points[:, 2]
     current_depths = current.points[:, 2]
     previous_depths = previous_depths[np.isfinite(previous_depths)]
     current_depths = current_depths[np.isfinite(current_depths)]
     if len(previous_depths) < 3 or len(current_depths) < 3:
         return np.nan
-
     return float((np.median(current_depths) - np.median(previous_depths)) / dt)
 
 
-def estimate_frame_depth(frame, points, tracks, stereo, *, use_stereo_depth,
-                         focal_px, baseline, direction):
-    """Estimate sparse stereo depth aligned with the current tracked points."""
+def estimate_frame_depth(frame, points, tracks, stereo, *, use_stereo_depth, focal_px, baseline, direction):
     if use_stereo_depth:
         result = stereo.estimate(
             frame.gray_frames[0], frame.gray_frames[1], points,
             focal_px=focal_px, baseline=baseline, direction=direction,
         )
+
     else:
         result = SparseStereoDepth._empty_result(len(points))
+
     valid = result.valid
     depth_points = np.column_stack((points[valid], result.depths[valid]))
     depth_colors = np.tile(
@@ -75,19 +63,8 @@ def estimate_frame_depth(frame, points, tracks, stereo, *, use_stereo_depth,
     )
 
 
-
-
 class SparseStereoDepth:
-    """Sparse stereo for equal-intrinsic, rectified horizontal/vertical image pairs.
-
-    Search along the signed epipolar line, reject ambiguous/flat patches, then
-    refine with local LK and check the reverse match. Search and LK run in each
-    layer's native pixels; geometry and rejection thresholds use full pixels.
-    No pose, altitude, temporal flow or simulator depth is used to infer depth.
-    """
-    def __init__(self, patch_size=15, min_score=.80, uniqueness=.06,
-                 max_disparity=512.0, min_depth=.1, max_depth=30.0,
-                 max_fb_error=1.0, max_epipolar_error=1.0, *, backend=cv2):
+    def __init__(self, patch_size=15, min_score=.80, uniqueness=.06, max_disparity=512.0, min_depth=.1, max_depth=30.0, max_fb_error=1.0, max_epipolar_error=1.0, *, backend=cv2):
         self.backend = backend
         self.patch_size = patch_size
         self.min_score, self.uniqueness = min_score, uniqueness
@@ -109,20 +86,11 @@ class SparseStereoDepth:
     def _validate_inputs(left, right, points, focal_px, baseline, direction, pixel_scale):
         points = np.asarray(points, np.float32).reshape(-1, 2)
         direction = np.asarray(direction, float)
-        if (not np.isfinite(focal_px) or focal_px <= 0 or not np.isfinite(baseline) or baseline <= 0
-                or direction.shape != (2,) or not np.isfinite(direction).all()
-                or np.linalg.norm(direction) == 0 or not np.isfinite(pixel_scale) or pixel_scale <= 0):
-            raise ValueError('Invalid stereo calibration or pyramid scale')
-        if left.ndim != 2 or right.shape != left.shape or left.dtype != np.uint8 or right.dtype != np.uint8:
-            raise ValueError('Stereo requires equal-size uint8 grayscale images')
         direction = direction / np.linalg.norm(direction)
         axis = int(np.argmax(np.abs(direction)))
-        if abs(direction[1-axis]) > 1e-6:
-            raise ValueError('Rectify stereo images to horizontal or vertical epipolar lines first')
         return points, direction, axis
 
-    def _find_patch_matches(self, left, right, native_points, direction, axis,
-                            dimensions, pixel_scale, focal_px, baseline, result):
+    def _find_patch_matches(self, left, right, native_points, direction, axis, dimensions, pixel_scale, focal_px, baseline, result):
         radius = self.patch_size // 2
         fB = focal_px * baseline
         lo = max(1, int(np.ceil(fB / self.max_depth / pixel_scale)))
@@ -130,8 +98,7 @@ class SparseStereoDepth:
         offsets = np.arange(lo, hi + 1) * np.sign(direction[axis])
         rows, seeds = [], []
         for i, point in enumerate(native_points):
-            if (not np.isfinite(point).all() or np.any(point < radius)
-                    or np.any(point >= dimensions - radius - 1)):
+            if (not np.isfinite(point).all() or np.any(point < radius) or np.any(point >= dimensions - radius - 1)):
                 continue
             template = cv2.getRectSubPix(left, (self.patch_size, self.patch_size), tuple(point))
             if template.std() < 5:
@@ -152,8 +119,7 @@ class SparseStereoDepth:
             best = int(np.argmax(scores))
             score = float(scores[best])
             other = scores[np.abs(np.arange(len(scores)) - best) > 2]
-            if (not np.isfinite(score) or score < self.min_score
-                    or (len(other) and score - other.max() < self.uniqueness)):
+            if (not np.isfinite(score) or score < self.min_score or (len(other) and score - other.max() < self.uniqueness)):
                 continue
             seed = point.copy()
             seed[axis] = start + best
@@ -162,8 +128,7 @@ class SparseStereoDepth:
             result.scores[i] = score
         return rows, seeds, radius, fB
 
-    def _track_matches(self, left, right, native_points, rows, seeds,
-                       dimensions, radius, pixel_scale):
+    def _track_matches(self, left, right, native_points, rows, seeds, dimensions, radius, pixel_scale):
         if not rows:
             return None
         rows = np.asarray(rows)
@@ -198,8 +163,7 @@ class SparseStereoDepth:
                    < self.max_fb_error))
         return rows[good], matched[good] * pixel_scale
 
-    def _store_depths(self, result, points, direction, matched_rows,
-                      matched_points, fB, pixel_scale):
+    def _store_depths(self, result, points, direction, matched_rows, matched_points, fB, pixel_scale):
         rows, matched = matched_rows, matched_points
         result.right_points[rows] = matched
         delta = matched - points[rows]

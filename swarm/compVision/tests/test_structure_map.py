@@ -1,5 +1,3 @@
-"""StructureMapper: coarse-layer structures + dense depth into the TerrainMap height grid."""
-
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -21,7 +19,7 @@ def grass_pair(shape=(480, 640), seed=5):
     rng = np.random.default_rng(seed)
     small = rng.integers(0, 256, (shape[0] // 2, shape[1] // 2), dtype=np.uint8)
     ground = cv2.resize(cv2.GaussianBlur(small, (3, 3), 0.8), shape[::-1])
-    top = 170 + ground[BOX] // 32                       # almost textureless box top
+    top = 170 + ground[BOX] // 32
     left = ground.copy()
     left[BOX] = top
     right = np.roll(ground, -int(round(F * B / Z_GROUND)), axis=1)
@@ -36,11 +34,10 @@ def grass_pair(shape=(480, 640), seed=5):
 
 class StructureMapperTests(unittest.TestCase):
     def test_box_rises_above_ground_in_the_height_grid(self):
-        # Deliberately configure a rotated mount to exercise direction-mismatch detection.
         cfg = StereoCameraConfig(res=(640, 480), left_focal=F, right_focal=F, baseline=B,
                                  left_up=(1, 0, 0), right_up=(1, 0, 0))
         self.assertGreater(abs(cfg.disparity_direction()[1]), 0.9)
-        # One frame only, so every observed cell counts (default needs 2 hits).
+
         mapper = StructureMapper(cfg, levels=(1, 2), depth_level=0, min_depth=4.0,
                                  terrain=TerrainMap(cfg, min_hits=1))
         frame = grass_pair()
@@ -51,19 +48,19 @@ class StructureMapperTests(unittest.TestCase):
 
         self.assertEqual(points.shape[1], 4)
         stats = mapper.stats()
-        self.assertGreaterEqual(stats['quads'], 2)          # one per level
+        self.assertGreaterEqual(stats['quads'], 2)
         self.assertAlmostEqual(stats['structure_depth_m'], Z_BOX, delta=0.3)
 
         height = mapper.terrain.height()
         observed = height[np.isfinite(height)]
         self.assertGreater(len(observed), 100)
-        self.assertAlmostEqual(np.median(observed), 0.0, delta=0.2)          # ground
+        self.assertAlmostEqual(np.median(observed), 0.0, delta=0.2)
         self.assertAlmostEqual(np.percentile(observed, 99), Z_GROUND - Z_BOX, delta=0.4)
 
         image = frame.frames[0].copy()
         mapper.draw(image)
         self.assertFalse(np.array_equal(image, frame.frames[0]))
-        # The same frame index is only added to the map once.
+
         before = mapper.terrain.hits.sum()
         mapper.step(frame, drone_pos=(0, 0, Z_GROUND), drone_quat=(1, 0, 0, 0))
         self.assertEqual(mapper.terrain.hits.sum(), before)

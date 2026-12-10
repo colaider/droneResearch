@@ -1,5 +1,3 @@
-"""Visualization helpers for the GNSS-denied drone's local vision pipeline."""
-
 from .display import (
     compose_camera_display,
     compose_depth_display,

@@ -1,5 +1,3 @@
-"""Contract and image-geometry tests for coarse structural proposals."""
-
 import unittest
 from unittest.mock import Mock
 
@@ -9,7 +7,6 @@ import numpy as np
 from swarm.compVision.frame import FrameProcessor
 from swarm.compVision.largeFeatures import (LargeFeatureDetector, LargeFeatures,
                                             draw_large_features, structure_points)
-
 
 def make_pyramid(gray, levels=2):
     pyramid = [gray]
@@ -31,8 +28,7 @@ class LargeFeatureTests(unittest.TestCase):
         cv2.rectangle(gray, (80, 60), (240, 180), 220, -1)
         result = LargeFeatureDetector().detect(make_pyramid(gray))
         self.assertGreaterEqual(len(result.lines), 4)
-        # The four edges should form a connected, padded proposal containing
-        # the rectangle centre; exact LSD endpoints may vary across versions.
+
         self.assertTrue(any(x0 <= 160 < x1 and y0 <= 120 < y1
                             for x0, y0, x1, y1 in result.regions))
         self.assertEqual(result.lines.dtype, np.float32)
@@ -53,8 +49,7 @@ class LargeFeatureTests(unittest.TestCase):
         cv2.rectangle(gray, (20, 20), (300, 220), 255, -1)
         detector = LargeFeatureDetector(min_length_px=1, pad_px=100)
         detector._detector = Mock()
-        # Controlled detector output isolates the coordinate contract from
-        # implementation-dependent subpixel LSD positions.
+
         detector._detector.detect.return_value = (
             np.array([[[1.25, 2.5, 30.5, 2.5]],
                       [[-1, 30, 90, 30]],
@@ -72,8 +67,7 @@ class LargeFeatureTests(unittest.TestCase):
     def test_shorter_pyramid_uses_available_level(self):
         gray = np.zeros((80, 100), np.uint8)
         cv2.rectangle(gray, (20, 20), (80, 60), 255, -1)
-        # Coordinate mapping only: the 40x50 layer is smaller than the texture
-        # window, so the smooth-side line filter is not meaningful here.
+
         detector = LargeFeatureDetector(filter_lines=False)
         detector._detector = Mock()
         detector._detector.detect.return_value = (
@@ -105,9 +99,7 @@ class LargeFeatureTests(unittest.TestCase):
                              np.zeros((13, 13), np.uint8)])
 
 
-
 def grass(shape=(480, 640), seed=7):
-    """Coarse random texture: high local contrast everywhere, like grass."""
     rng = np.random.default_rng(seed)
     small = rng.integers(0, 256, (shape[0] // 2, shape[1] // 2), dtype=np.uint8)
     return cv2.resize(cv2.GaussianBlur(small, (3, 3), 0.8), shape[::-1],
@@ -117,7 +109,7 @@ def grass(shape=(480, 640), seed=7):
 def grass_with_box(box=(200, 120, 440, 330)):
     gray = grass()
     x0, y0, x1, y1 = box
-    gray[y0:y1, x0:x1] = 180 + gray[y0:y1, x0:x1] // 32   # nearly flat box top
+    gray[y0:y1, x0:x1] = 180 + gray[y0:y1, x0:x1] // 32
     return gray
 
 
@@ -149,7 +141,7 @@ class StructureOnCoarseLayersTests(unittest.TestCase):
                 self.assertTrue(4 <= len(quad) <= 6)
                 np.testing.assert_allclose(quad.min(axis=0), [x0, y0], atol=tol)
                 np.testing.assert_allclose(quad.max(axis=0), [x1 - 1, y1 - 1], atol=tol)
-                # Every structural line lies on the box outline, not in the grass.
+
                 self.assertGreaterEqual(len(features.lines), 2)
                 ends = features.lines.reshape(-1, 2)
                 outline = np.minimum.reduce([np.abs(ends[:, 0] - x0), np.abs(ends[:, 0] - x1),

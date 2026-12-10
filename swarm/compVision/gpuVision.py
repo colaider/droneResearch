@@ -1,14 +1,8 @@
-"""Optional OpenCL-backed OpenCV operations for the simulation vision pipeline.
-
-CPU is the default. Set SWARM_VISION_BACKEND=opencl to enable OpenCL where
-the installed OpenCV build supports it.
-"""
 from collections import deque
 import os
 
 import cv2
 import numpy as np
-
 
 def _numpy(value):
     return getattr(value, "get", lambda: value)()
@@ -27,12 +21,8 @@ class _ImageCache(dict):
 
 
 class VisionBackend:
-    """Share cached frame inputs across CPU or OpenCL OpenCV operations."""
-
     def __init__(self, mode=None):
         self.mode = mode or os.environ.get("SWARM_VISION_BACKEND", "cpu")
-        if self.mode not in ("cpu", "opencl"):
-            raise ValueError("Vision backend must be 'cpu' or 'opencl'")
         self._convert = cv2.UMat if self.mode == "opencl" else lambda image: image
         self._images = _ImageCache(self._convert)
         self._frames = deque(maxlen=2)
@@ -50,12 +40,12 @@ class VisionBackend:
             del self._images[key]
         self._images.sources = sources
 
-    def calcOpticalFlowPyrLK(self, previous, current, points, next_points=None,
-                            **parameters):
+    def calcOpticalFlowPyrLK(self, previous, current, points, next_points=None, **parameters):
         if self.mode == "cpu":
             result = cv2.calcOpticalFlowPyrLK(
                 previous, current, points, next_points, **parameters
             )
+
         else:
             points = np.ascontiguousarray(points, dtype=np.float32).reshape(-1, 1, 2)
             flags = parameters.pop("flags", 0)
@@ -75,6 +65,7 @@ class VisionBackend:
                 self._images[id(previous)], self._images[id(current)],
                 points, next_points,
             )
+
         return tuple(map(_numpy, result))
 
     def goodFeaturesToTrack(self, image, *, mask=None, **parameters):

@@ -1,4 +1,3 @@
-"""Camera-free tests; UMat can use CPU fallback on machines without OpenCL."""
 from pathlib import Path
 from types import SimpleNamespace
 import sys
@@ -14,7 +13,6 @@ from sensors.visual.visualDepthEst import SparseStereoDepth
 from sensors.visual.visualEst import VisulaEst
 from sensors.visual.config.cameraConfig import StereoCameraConfig
 from sensors.visual.estimatorTypes import StereoFrame
-
 
 def frame(left, right=None):
     return SimpleNamespace(gray_frames=[left, left if right is None else right])
@@ -46,7 +44,6 @@ class GPUVisionTests(unittest.TestCase):
                                            [3, 2], atol=.1)
 
     def test_seeded_lk_large_disparity_and_reverse(self):
-        # At maxLevel=0 a 28px displacement needs the initial stereo predictions.
         shifted = self.shifted(28)
         expected = self.points + np.float32([28, 0])
         for mode in ('cpu', 'opencl'):
@@ -131,9 +128,11 @@ class GPUVisionTests(unittest.TestCase):
         calls = dict.fromkeys(('calcOpticalFlowPyrLK', 'goodFeaturesToTrack', 'Canny', 'dilate'), 0)
         for name in calls:
             operation = getattr(est.vision_backend, name)
+
             def counted(*args, _name=name, _operation=operation, **kwargs):
                 calls[_name] += 1
                 return _operation(*args, **kwargs)
+
             setattr(est.vision_backend, name, counted)
         for i in range(3):
             pair = StereoFrame(self.shifted(2*i), self.shifted(2*i+12),

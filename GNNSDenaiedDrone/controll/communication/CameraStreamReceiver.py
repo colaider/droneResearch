@@ -1,20 +1,10 @@
-"""Receive and synchronize the RB3 stereo camera image topics."""
-
 from threading import Lock
 
 import numpy as np
 
 from sensors.visual import StereoFrame
 
-
 class CameraStreamReceiver:
-    """Pair timestamp-matched mono8 images and expose them as StereoFrame objects.
-
-    The RB3 camera publisher stamps both images from a stereo capture with the
-    same ROS timestamp. Only the latest completed pair is retained; callers
-    consume it with ``get_frame()``.
-    """
-
     def __init__(self, node, ns="/stereo"):
         from rclpy.qos import qos_profile_sensor_data
         from sensor_msgs.msg import Image
@@ -51,16 +41,9 @@ class CameraStreamReceiver:
 
     @staticmethod
     def _decode_mono8(message):
-        if message.encoding.lower() != "mono8":
-            raise ValueError(f"Expected mono8 camera image, received {message.encoding!r}")
         height, width, step = int(message.height), int(message.width), int(message.step)
-        if height <= 0 or width <= 0 or step < width:
-            raise ValueError("Camera image dimensions or row step are invalid")
-
         data = np.asarray(message.data, dtype=np.uint8).reshape(-1)
         required = height * step
-        if data.size < required:
-            raise ValueError("Camera image data is shorter than its declared dimensions")
         return data[:required].reshape(height, step)[:, :width].copy()
 
     def _on_left(self, message):
@@ -81,6 +64,7 @@ class CameraStreamReceiver:
             pending = self._left_by_stamp if side == "left" else self._right_by_stamp
             other = self._right_by_stamp if side == "left" else self._left_by_stamp
             pending[stamp_ns] = image
+
             if stamp_ns in other:
                 left = image if side == "left" else other.pop(stamp_ns)
                 right = image if side == "right" else other.pop(stamp_ns)
@@ -101,13 +85,11 @@ class CameraStreamReceiver:
                 del pending[min(pending)]
 
     def get_frame(self):
-        """Return the newest completed pair once, or None if no pair is ready."""
         with self._lock:
             frame = self._latest_frame
             self._latest_frame = None
         return frame
 
     def close(self):
-        """Unregister the subscriptions without destroying the caller's node."""
         for subscription in self._subscriptions:
             self.node.destroy_subscription(subscription)

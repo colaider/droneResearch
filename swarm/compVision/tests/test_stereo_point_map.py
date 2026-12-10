@@ -1,4 +1,3 @@
-"""Measured sparse depth and 3D registration, without camera hardware or GUI."""
 import unittest
 from unittest.mock import patch
 import cv2
@@ -8,7 +7,6 @@ from swarm.compVision.visualDepthEst import SparseStereoDepth
 from swarm.compVision.tests.estimator_factory import make_estimator
 from swarm.mapping.terrainMap import PointMap
 from swarm.config.cameraConfig import StereoCameraConfig
-
 
 def texture():
     a = np.random.default_rng(37).integers(0, 256, (480, 640), np.uint8)
@@ -37,7 +35,7 @@ class StereoTests(unittest.TestCase):
         fit.assert_called_once()
         flow, points = fit.call_args.args
         self.assertGreaterEqual(len(flow), 2)
-        # Rows with stereo depth use it; the rest keep the supplied drone height.
+
         measured = points[:, 2] != 99.0
         self.assertGreater(measured.sum(), 2)
         np.testing.assert_allclose(points[measured, 2], 6.0, atol=.15)
@@ -125,9 +123,11 @@ class StereoTests(unittest.TestCase):
     def test_failed_reverse_tracking_rejects_depth(self):
         left=texture(); right=translate(left,-8)
         real=cv2.calcOpticalFlowPyrLK; calls=[]
+
         def fail_reverse(*args, **kwargs):
             calls.append(1)
             return real(*args, **kwargs) if len(calls)==1 else (None,None,None)
+
         with patch('swarm.compVision.visualDepthEst.cv2.calcOpticalFlowPyrLK', side_effect=fail_reverse):
             out=SparseStereoDepth().estimate(left,right,[[200,180]],focal_px=400,baseline=.12,direction=[-1,0])
         self.assertFalse(out.valid.any())
@@ -139,7 +139,7 @@ class StereoTests(unittest.TestCase):
             image_filters=(),
         )
         est.feature_min_distance=20
-        est.drone_pos[2]=99 # must not become measured depth
+        est.drone_pos[2]=99
         est.processing([base, translate(base,-8)],0)
         current=translate(base,4)
         est.processing([current,translate(current,-16)],1)
@@ -155,6 +155,7 @@ class StereoTests(unittest.TestCase):
             est.processing([current,current],2)
         self.assertEqual(est.depth_points.shape,(0,3));self.assertTrue(np.isnan(est.depth_median))
         self.assertEqual(est.depth_frame_idx,2)
+
 
 class PointMapTests(unittest.TestCase):
     def setUp(self):
@@ -216,7 +217,7 @@ class PointMapTests(unittest.TestCase):
         np.testing.assert_array_equal(add.call_args.args[1],pose)
         self.assertEqual(add.call_args.kwargs['frame_idx'],1)
         self.assertGreater(len(drone.point_map.points()),20)
-        # Known depth 3m at camera/body height 5m gives a plane at world Z=2m.
+
         np.testing.assert_allclose(drone.point_map.points()[:,2],2.,atol=.05)
 
     def test_multilayer_duplicates_do_not_multiply_frame_weight(self):
@@ -224,5 +225,6 @@ class PointMapTests(unittest.TestCase):
         self.add(m,[[320,240,5]]*3)
         self.assertEqual(len(m.points()),1)
         self.assertAlmostEqual(next(iter(m._voxels.values()))[1],400)
+
 
 if __name__=='__main__':unittest.main()

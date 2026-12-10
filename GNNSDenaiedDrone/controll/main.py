@@ -2,7 +2,6 @@ import argparse
 
 from controllers.control_loop import ControlLoop
 
-
 def main():
     parser = argparse.ArgumentParser(description="Run GNSS-denied drone control.")
     parser.add_argument(

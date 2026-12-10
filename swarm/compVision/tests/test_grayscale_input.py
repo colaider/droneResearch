@@ -1,4 +1,3 @@
-"""Native monochrome input bypass and compatibility with the stereo pipeline."""
 import unittest
 from unittest.mock import patch
 
@@ -8,7 +7,6 @@ import numpy as np
 from swarm.compVision.estimatorTypes import StereoFrame
 from swarm.compVision.frame import FrameProcessor
 from swarm.compVision.tests.estimator_factory import make_estimator
-
 
 class GrayscaleInputTests(unittest.TestCase):
     def setUp(self):
@@ -85,6 +83,7 @@ class GrayscaleInputTests(unittest.TestCase):
             def shift(x, y):
                 return cv2.warpAffine(image, np.float32([[1, 0, x], [0, 1, y]]), size,
                                       borderMode=cv2.BORDER_REFLECT)
+
             left, right = shift(2 * index, 0), shift(2 * index, 4)
             time = 1. + index * .125
             mono.processing(StereoFrame(left, right, time, time, index,

@@ -11,13 +11,12 @@ from sensors.sensors import Sensors
 from controllers.controller import Controller
 from controllers.state_machine import StateMachine
 
-WARMUP_STEPS = 200      # ~2 s: let the attitude estimate settle BEFORE measuring bias
-CALIB_SAMPLES = 400     # ~4 s: longer resting average -> cleaner gyro bias (root of the drift)
+WARMUP_STEPS = 200
+CALIB_SAMPLES = 400
 
 
 class ControlLoop:
-    def __init__(self, dt=0.01, ns="/drone", altitude=1.0, send=True,
-                 show_camera=False):
+    def __init__(self, dt=0.01, ns="/drone", altitude=1.0, send=True, show_camera=False):
         self.dt = dt
         self.show_camera = show_camera
         self._camera_window_open = show_camera
@@ -27,7 +26,7 @@ class ControlLoop:
         self.node = rclpy.create_node("control_loop")
         self.reader = ReaderSender(node=self.node, ns=ns)
         self.sensors = Sensors(node=self.node, async_visual_processing=True)
-        self.estimates = EstimatePublisher(self.node)     # /vo/status, for drone_gui
+        self.estimates = EstimatePublisher(self.node)
         self.controller = Controller(dt=dt)
         self.sm = StateMachine(self.sensors, self.controller, self.reader,
                                altitude=altitude, warmup_steps=WARMUP_STEPS,
@@ -38,9 +37,8 @@ class ControlLoop:
         self._spin = threading.Thread(target=self._executor.spin, daemon=True)
         self._spin.start()
 
-
     def step(self, dt):
-        self.reader.read()                                  # latch only; executor spins in background
+        self.reader.read()
         command_velocity = (
             self.controller.posCMD.copy()
             if self.sm.stage == "HOVER" and self.sm.send
@@ -51,9 +49,8 @@ class ControlLoop:
             self.reader.get_baro(), dt, t=self.reader.get_imu_timestamp(),
             command_velocity=command_velocity,
         )
-        self.sm.step()                                      # WARMUP -> CALIBRATE -> HOVER
+        self.sm.step()
         self.estimates.publish(self.sensors, self.sm.stage)
-
 
     def run(self):
         next_t = time.monotonic()
@@ -65,7 +62,7 @@ class ControlLoop:
                 dt = self.dt if last is None else max(1e-4, now - last)
                 last = now
 
-                self.step(dt)            # read -> sensors.update -> state machine
+                self.step(dt)
                 self._update_camera_view()
 
                 if i % 50 == 0:
@@ -78,18 +75,14 @@ class ControlLoop:
                         else "unavailable"
                     )
                     print(f"[{i}] {self.sm.stage:9s} dt={dt*1e3:4.1f}ms "
-                        #   f"att={np.round(self.sensors.get_attitude(),3)} "
-                        #   f"baro={self.sensors.get_baro_position():+.2f}m "
-                        #   f"cmd={None if cmd is None else np.round(cmd,3)}"
-                          f"pos={self.sensors.get_acc_position()}", 
-                        #   f"cmd pos = {self.controller.posCMD}"
+                          f"pos={self.sensors.get_acc_position()}",
                           f"acc={self.sensors.get_acceleration()} "
                           f"visual_vel={np.round(self.sensors.get_visual_velocity(), 3)} "
                           f"stereo_depth={stereo_depth_text} "
                           f"depth_points={len(visual_estimator.depth_points)} "
-                        #   f"depth_valid={visual_estimator.depth_valid_frac:.0%}"
                           f"dt = {dt} ",
                           flush=True)
+
                 i += 1
 
                 next_t += self.dt
@@ -102,22 +95,20 @@ class ControlLoop:
     def _update_camera_view(self):
         if not self._camera_window_open:
             return
-
         frame = self.sensors.latest_camera_frame
+
         if frame is not None and frame.sequence_id != self._last_camera_sequence:
             preview = cv2.hconcat([frame.left, frame.right])
             cv2.imshow(self._camera_window_name, preview)
             self._last_camera_sequence = frame.sequence_id
 
         key = cv2.waitKey(1) & 0xFF
+
         if key in (ord("q"), 27):
             cv2.destroyWindow(self._camera_window_name)
             self._camera_window_open = False
 
-
     def close(self):
-        # Neutral stop: make the last thing on the wire zero tilt / zero throttle, so a Ctrl-C
-        # does not leave the FC holding a non-zero command for the command_timeout window.
         try:
             self.reader.send([0.0, 0.0, 0.0, 0.0])
             time.sleep(0.05)
@@ -129,6 +120,7 @@ class ControlLoop:
         self.estimates.close()
         if self.show_camera:
             cv2.destroyAllWindows()
+
         if rclpy.ok():
             self.node.destroy_node()
             rclpy.shutdown()

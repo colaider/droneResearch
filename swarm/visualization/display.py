@@ -1,11 +1,7 @@
-"""Image display composition helpers for visual-estimation outputs."""
-
 import cv2
 import numpy as np
 
-
 def compose_camera_display(processed, tracking_gray):
-    """Filtered color above the exact grayscale inputs used for feature tracking."""
     if len(processed) < 2 or len(tracking_gray) < 2:
         return None
     height, width = processed[0].shape[:2]
@@ -37,7 +33,6 @@ def compose_camera_display(processed, tracking_gray):
 
 
 def compose_tracking_display(gray, points, links, color):
-    """Draw the tracked points and mesh links on the grayscale tracking input."""
     image = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
     points = np.asarray(points).reshape(-1, 2)
     pixels = np.rint(points).astype(int)
@@ -60,12 +55,12 @@ def compose_tracking_display(gray, points, links, color):
 
 
 def compose_depth_display(gray, points, total_points):
-    """Draw sparse measured depth; label the per-frame depth colour range in metres."""
     image = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
     height, width = gray.shape
     scale = min(640 / width, 450 / height, 1.0)
     image = cv2.resize(image, (round(width * scale), round(height * scale)))
     label = f'Stereo depth: {len(points)}/{total_points} points'
+
     if len(points):
         low, high = np.percentile(points[:, 2], [2, 98])
         level = np.clip((points[:, 2] - low) / max(high - low, .01), 0, 1)
@@ -78,6 +73,7 @@ def compose_depth_display(gray, points, total_points):
                 tuple(map(int, color)), -1,
             )
         label += f' | blue {low:.2f}m - red {high:.2f}m'
+
     image = cv2.copyMakeBorder(
         image, 30, 0, 0, max(0, 640 - image.shape[1]), cv2.BORDER_CONSTANT
     )
@@ -88,9 +84,7 @@ def compose_depth_display(gray, points, total_points):
     return image
 
 
-def draw_tracks(annotated_frame, annotated_right, points_left, points_right, links,
-                color=(255, 0, 0)):
-    """Draw tracked feature links and points on the left and available right-image points."""
+def draw_tracks(annotated_frame, annotated_right, points_left, points_right, links, color=(255, 0, 0)):
     for a, b in links:
         cv2.line(
             annotated_frame, tuple(points_left[a].astype(int)),

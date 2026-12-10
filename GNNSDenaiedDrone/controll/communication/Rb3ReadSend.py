@@ -4,7 +4,6 @@ from geometry_msgs.msg import PointStamped, Twist
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu
 
-
 class ReaderSender:
     def __init__(self, node=None, ns="/drone"):
         self._owns_node = node is None
@@ -13,15 +12,9 @@ class ReaderSender:
         self.node = node if node is not None else rclpy.create_node("reader")
         ns = ns.rstrip("/")
 
-        # The RB3 IMU is z-DOWN (reads gravity on -z -> estimator saw roll = -pi and position
-        # exploded on any tilt). Flip 180 deg about x (negate y and z) to the estimator's z-UP,
-        # right-handed frame, so gravity reads +z and attitude is ~0 when level.
-        # If horizontal x/y or yaw come out mirrored, adjust these signs (keep the product +1 to
-        # stay right-handed).
         self._accel_sign = np.array([1.0, -1.0, -1.0])
         self._gyro_sign = np.array([1.0, -1.0, -1.0])
 
-        # latest received values, and the latched snapshot the getters return
         self._accel = np.zeros(3)
         self._gyro = np.zeros(3)
         self._baro = 0.0
@@ -52,7 +45,6 @@ class ReaderSender:
         )
         self._cmd_pub = self.node.create_publisher(Twist, f"{ns}/cmd_attitude", 10)
 
-    # --- listeners: keep the latest value ---
     def _on_imu(self, m):
         self._accel = np.array([m.linear_acceleration.x, m.linear_acceleration.y,
                                 m.linear_acceleration.z]) * self._accel_sign
@@ -71,7 +63,6 @@ class ReaderSender:
         stamp = m.header.stamp
         self._fc_altitude_timestamp_ns = int(stamp.sec) * 1_000_000_000 + int(stamp.nanosec)
 
-    # --- the one call main needs: spin + latch ---
     def step(self, timeout_sec=0.0):
         rclpy.spin_once(self.node, timeout_sec=timeout_sec)
         self.read()
@@ -85,7 +76,6 @@ class ReaderSender:
         self._fc_altitude_s = self._fc_altitude
         self._fc_altitude_timestamp_ns_s = self._fc_altitude_timestamp_ns
 
-    # --- command out: roll, pitch [rad], yaw rate [rad/s], throttle [0..1] -> motors ---
     def send(self, cmd: np.ndarray):
         msg = Twist()
         msg.angular.x = float(cmd[0])
@@ -95,33 +85,28 @@ class ReaderSender:
         self._cmd_pub.publish(msg)
 
     def get_accel(self):
-        return self._accel_s.copy()      # [ax, ay, az] m/s^2
+        return self._accel_s.copy()
 
     def get_gyro(self):
-        return self._gyro_s.copy()       # [wx, wy, wz] rad/s
+        return self._gyro_s.copy()
 
     def get_baro(self):
-        return self._baro_s              # altitude [m] above the start-up level
+        return self._baro_s
 
     def get_imu_timestamp_ns(self):
-        """Return the ROS timestamp in nanoseconds for the latched IMU reading."""
         return self._imu_timestamp_s
 
     def get_imu_timestamp(self):
-        """Backward-compatible alias for :meth:`get_imu_timestamp_ns`."""
         timestamp_ns = self.get_imu_timestamp_ns()
         return None if timestamp_ns is None else timestamp_ns * 1e-9
 
     def get_baro_timestamp_ns(self):
-        """Return the ROS timestamp in nanoseconds for the latched barometer reading."""
         return self._baro_timestamp_ns_s
 
     def get_fc_altitude(self):
-        """Return the latched flight-controller altitude, if one has arrived."""
         return self._fc_altitude_s
 
     def get_fc_altitude_timestamp_ns(self):
-        """Return the ROS timestamp in nanoseconds for the latched FC altitude."""
         return self._fc_altitude_timestamp_ns_s
 
     def close(self):

@@ -1,12 +1,9 @@
-"""Check preprocessing equivalence and isolation of display annotations."""
-
 import unittest
 
 import cv2
 import numpy as np
 
 from swarm.compVision.frame import Frame, FrameProcessor
-
 
 class FrameTests(unittest.TestCase):
     def setUp(self):

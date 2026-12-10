@@ -1,15 +1,3 @@
-"""Live plot of accelerometer, gyro and barometer -- runs ON THE DRONE, shows over X11.
-
-Subscribes to the topics start_rb3 publishes and draws three rolling plots with matplotlib.
-Over an SSH session with X11 forwarding (MobaXterm does this automatically) the window opens
-on your computer. No camera, no web server -- just the three plots.
-
-On the drone (ROS 2 sourced, start_rb3 running, X11 forwarding on):
-    python3 plot_live.py
-    python3 plot_live.py --ns /drone --window 10
-
-If plt.show() complains about no display/backend:  sudo apt install python3-tk
-"""
 import argparse
 import collections
 import threading
@@ -23,17 +11,17 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu
 from geometry_msgs.msg import PointStamped
 
-MAXLEN = 4000     # samples kept per trace
+MAXLEN = 4000
 
 
 class SensorBuffers(Node):
     def __init__(self, ns="/drone"):
         super().__init__("plot_live")
         d = lambda: collections.deque(maxlen=MAXLEN)
-        self.t = d()                         # imu timestamps
+        self.t = d()
         self.ax, self.ay, self.az = d(), d(), d()
         self.gx, self.gy, self.gz = d(), d(), d()
-        self.bt, self.baro = d(), d()        # barometer timestamps + altitude
+        self.bt, self.baro = d(), d()
 
         ns = ns.rstrip("/")
         self.create_subscription(Imu, f"{ns}/imu", self._on_imu, qos_profile_sensor_data)
@@ -67,7 +55,6 @@ def main():
     rclpy.init()
     node = SensorBuffers(args.ns)
 
-    # spin ROS in the background so matplotlib owns the main thread
     executor = SingleThreadedExecutor()
     executor.add_node(node)
     threading.Thread(target=executor.spin, daemon=True).start()
@@ -92,6 +79,7 @@ def main():
 
     def update(_frame):
         t = list(node.t)
+
         if t:
             for line, buf in zip(la, (node.ax, node.ay, node.az)):
                 line.set_data(t, list(buf))
@@ -99,10 +87,13 @@ def main():
                 line.set_data(t, list(buf))
             rescale(ax_a, t[-1])
             rescale(ax_g, t[-1])
+
         bt = list(node.bt)
+
         if bt:
             lb.set_data(bt, list(node.baro))
             rescale(ax_b, bt[-1])
+
         return (*la, *lg, lb)
 
     _ani = FuncAnimation(fig, update, interval=50, blit=False, cache_frame_data=False)

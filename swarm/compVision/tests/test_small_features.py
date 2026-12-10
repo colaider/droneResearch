@@ -1,10 +1,3 @@
-"""Feature-stage regression tests against the original detector and known motion.
-
-The frozen legacy function below is extracted from visualAccEst.before.py,
-VisulaAcEst._replenish. It provides an independent pre-refactor baseline without
-requiring the original monolithic class or its camera configuration at runtime.
-"""
-
 import unittest
 from unittest.mock import patch
 
@@ -12,7 +5,6 @@ import cv2
 import numpy as np
 
 from swarm.compVision.smallFeatures import FeatureTracks, SmallFeatureTracker
-
 
 def legacy_replenish(self, gray, pts, cam, max_points=300):
     h, w = gray.shape
@@ -33,6 +25,7 @@ def legacy_replenish(self, gray, pts, cam, max_points=300):
 
     def quad(p):
         return (p[:, 0] >= w / 2).astype(int) + 2 * (p[:, 1] >= h / 2).astype(int)
+
     pt_q = quad(pts) if len(pts) else np.array([], dtype=int)
     cand_q = quad(cand)
     need = max_points - len(pts)
@@ -46,9 +39,11 @@ def legacy_replenish(self, gray, pts, cam, max_points=300):
         in_q = np.flatnonzero(cand_q == q)
         take.extend(in_q[:quota[q]])
     remaining_need = need - len(take)
+
     if remaining_need > 0:
         remaining = np.setdiff1d(np.arange(len(cand)), take)
         take.extend(remaining[:remaining_need])
+
     if not take:
         return pts
     return np.vstack([pts, cand[take]]).astype(np.float32)
@@ -80,7 +75,7 @@ class SmallFeatureTests(unittest.TestCase):
         result = SmallFeatureTracker().replenish(gray, existing, max_points=16)
         self.assertEqual(result.shape, (16, 2))
         np.testing.assert_array_equal(result[:len(existing)], existing)
-        # This specifically exercises the old quadrant oversubscription bug.
+
         original = legacy_replenish(None, gray, existing, 0, 16)
         self.assertGreater(len(original), 16)
 
@@ -100,8 +95,7 @@ class SmallFeatureTests(unittest.TestCase):
         self.assertEqual(result.shape, (20, 2))
         self.assertTrue((result[:5, 1] < 300).all())
         self.assertTrue((result[5:, 1] >= 300).any())
-        # The fraction reserves first-choice slots, not a cap on the final
-        # number of ROI points: global selection may also choose ROI points.
+
         distances = np.linalg.norm(result[:, None] - result[None, :], axis=2)
         np.fill_diagonal(distances, np.inf)
         self.assertGreaterEqual(float(distances.min()), tracker.min_distance)

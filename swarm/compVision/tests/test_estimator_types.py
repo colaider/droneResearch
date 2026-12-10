@@ -1,4 +1,3 @@
-"""Stereo input contracts and the simulation-to-estimator boundary."""
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -11,7 +10,6 @@ from swarm.compVision.frame import Frame, FrameProcessor
 from swarm.compVision.visualDepthEst import FrameDepth, StereoDepth
 from swarm.compVision.visualEst import EnumFrame
 from swarm.compVision.tests.estimator_factory import make_estimator
-
 
 class EstimatorTypesTests(unittest.TestCase):
     def setUp(self):
@@ -100,6 +98,7 @@ class EstimatorTypesTests(unittest.TestCase):
             def shift(x, y):
                 return cv2.warpAffine(image, np.float32([[1, 0, x], [0, 1, y]]), size,
                                       borderMode=cv2.BORDER_REFLECT)
+
             images = [shift(2 * index, 0), shift(2 * index, 4)]
             typed.processing(types.StereoFrame(*images, timestamp, timestamp, index))
             if index > 0:
@@ -114,6 +113,7 @@ class EstimatorTypesTests(unittest.TestCase):
             self.assertIs(typed.depth_sigma, typed.current_depth.sigma)
             if index == 0:
                 self.assertFalse(typed.velocity_point_mask.any())
+
             if index == 1:
                 self.assertAlmostEqual(typed.dt, .125)
                 self.assertGreater(len(typed.depth_points), 5)
